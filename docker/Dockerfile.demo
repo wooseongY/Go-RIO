@@ -1,0 +1,35 @@
+# Go-RIO (Yang, Jang, Kim, ICRA 2025) on ROS 1 Noetic / Ubuntu 20.04, CPU only, headless.
+# Layered on the image of the upstream docker/Dockerfile.
+#
+# Data:    docker/fetch_data.sh <data>       (NTU4DRadLM cp, 3.7 GB; "docker/fetch_data.sh <data> all" also gets
+#          MSC-RAD4R URBAN_A0, 9.6 GB; public Google Drive folders of the dataset authors)
+# Build:   docker build -t go-rio:upstream docker                      (the authors' Dockerfile)
+#          docker build -f docker/Dockerfile.demo -t go-rio:demo .
+# Demo:    docker run --rm -v <data>:/data:ro go-rio:demo
+#          Plays each downloaded bag at the authors' rate into the three nodelets with the parameters of ntu_cp.launch
+#          and msc_urban.launch (cp about 10 minutes, URBAN_A0 about 4) and compares the ATE (evo) with the paper.
+#          env: SEQUENCES ("cp URBAN_A0", as far as downloaded), VARIANTS ("FULL"; also NO_GP, without the GP edge, and
+#               NO_FILTER, a second build that keeps the under-ground points), RUNS (1; medians are compared),
+#               STRICT=1 (exit code for all five criteria), BOND_TIMEOUT=1 (keep the ROS nodelet heartbeat timeout),
+#               RATE (1), LAUNCH_ARGS (more launch arguments), OUT (results folder; mount it to keep them)
+ARG BASE=go-rio:upstream
+FROM ${BASE}
+
+COPY fast_apdgicp /catkin_ws/src/fast_apdgicp
+COPY gorio /catkin_ws/src/gorio
+RUN . /opt/ros/noetic/setup.sh && cd /catkin_ws && catkin_make -j2
+
+COPY docker/patches /opt/gorio_patches
+RUN mkdir /catkin_ws_nofilter && cp -r /catkin_ws/src /catkin_ws_nofilter/src && rm /catkin_ws_nofilter/src/CMakeLists.txt \
+    && cd /catkin_ws_nofilter/src && patch -p1 < /opt/gorio_patches/no_underground_removal.patch \
+    && . /opt/ros/noetic/setup.sh && cd /catkin_ws_nofilter && catkin_make -j2
+
+COPY docker/demo /opt/gorio_demo
+RUN mkdir /catkin_ws/headless && for name in ntu_cp msc_urban msc_rural ntu_nyl ntu_loop2 ntu_loop3; do \
+      python3 /opt/gorio_demo/make_launch.py "/catkin_ws/src/gorio/launch/$name.launch" "/catkin_ws/headless/$name.launch"; done
+
+RUN useradd -m -u 1000 gorio
+WORKDIR /home/gorio
+ENV ROSCONSOLE_STDOUT_LINE_BUFFERED=1 PYTHONUNBUFFERED=1 OMP_NUM_THREADS=3 MALLOC_ARENA_MAX=2
+USER gorio
+CMD ["/opt/gorio_demo/run_demo.sh"]
