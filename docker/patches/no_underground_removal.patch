@@ -1,0 +1,11 @@
+--- a/gorio/include/patchworkpp/patchworkpp.hpp
++++ b/gorio/include/patchworkpp/patchworkpp.hpp
+@@ -982,7 +982,7 @@
+             cloud_nonground[i].intensity = 1;
+         }
+ 
+-        if(dist < -1.0) // under the  ground : multifact artifacts
++        if(false && dist < -1.0) // under the  ground : multifact artifacts (kept: ablation build)
+         {   
+             // if(dist < -1.0){
+                 // Eigen::Vector3d point = Eigen::Vector3d(x,y,z);
